@@ -2,13 +2,14 @@
 
 import json
 
+import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from iaesp.pipeline import load_bundle
 from riskradar.api import create_app
-from riskradar.scoring import ScoringError, score_firm
+from riskradar.scoring import ScoringError, _pct_rank, score_firm, symbolize_history
 
 
 def test_pipeline_writes_artefacts(tiny_outputs):
@@ -62,6 +63,34 @@ def test_scoring_ranks_deteriorating_firm_higher(tiny_outputs):
         score_firm(b, "Nowhere", _history(med))
     with pytest.raises(ScoringError):
         score_firm(b, IND, _history(med)[:1])
+    far_apart = [{"year": 2008, "ratios": med}, {"year": 2018, "ratios": med}]
+    with pytest.raises(ScoringError, match="within"):  # only one year falls inside the window
+        score_firm(b, IND, far_apart)
+
+
+def test_scoring_reproduces_training_symbols(tiny_outputs):
+    """Train/serve parity: a panel firm scored through the API path (with its own rows taken out
+    of the peer table, since the scorer adds the firm back in) gets the same events as in training."""
+    b = load_bundle(tiny_outputs)
+    cfg, vocab = b["cfg"], b["vocab"]
+    panel = pd.read_csv(tiny_outputs / "panel.csv.gz")
+    assert len(panel) == len(b["peers"])
+    big = panel.groupby(["industry", "year"])["firm_id"].transform("size") >= 2 * cfg.min_peer_group
+    runs = panel[big & panel[cfg.ratios].notna().all(axis=1)].groupby("firm_id")["year"].agg(["min", "max", "size"])
+    checked = 0
+    for fid in runs[(runs["size"] >= 3) & (runs["max"] - runs["min"] == runs["size"] - 1)].index[:5]:
+        rows = panel[panel["firm_id"] == fid].sort_values("year").tail(3)
+        peers = b["peers"].drop(index=b["peers"].index[(panel["firm_id"] == fid).to_numpy()])
+        history = [{"year": int(r.year), "ratios": {k: float(r[k]) for k in cfg.ratios}} for _, r in rows.iterrows()]
+        _, timeline = symbolize_history({**b, "peers": peers}, rows["industry"].iloc[0], history)
+        for (_, r), step in zip(rows.iterrows(), timeline, strict=True):
+            expected = {v for v in vocab if bool(r[v])}
+            got = set(step["events"])
+            if step is timeline[0]:  # the year before the window was not given: no change events
+                expected = {e for e in expected if not e.endswith(("_up", "_dn"))}
+            assert got == expected, (fid, int(r.year), got ^ expected)
+        checked += 1
+    assert checked >= 3
 
 
 def test_api_endpoints(tiny_outputs):
@@ -107,3 +136,13 @@ def test_api_endpoints(tiny_outputs):
     r = c.post("/api/score", json={"industry": IND, "history": _history(med, bad=True)})
     assert r.status_code == 200 and 0 <= r.json()["probability"] <= 1
     assert c.post("/api/score", json={"industry": "Mars", "history": _history(med)}).status_code == 422
+
+
+def test_pct_rank_matches_training_rank():
+    """The scorer's percentile = pandas rank(pct=True) of the firm placed among its peers (ties averaged)."""
+    rng = np.random.default_rng(0)
+    for _ in range(500):
+        v = pd.Series(rng.integers(0, 6, rng.integers(1, 12)).astype(float))
+        x = float(rng.integers(0, 6))
+        ref = pd.concat([v, pd.Series([x])], ignore_index=True).rank(pct=True).iloc[-1]
+        assert np.isclose(_pct_rank(v, x), ref)

@@ -2,8 +2,9 @@ import numpy as np
 import pandas as pd
 
 from iaesp.config import Config
+from iaesp.protocol import windows
 from iaesp.sequences import build_windows
-from iaesp.symbolize import _peer_rank
+from iaesp.symbolize import _peer_rank, winsorize
 
 
 def _panel():
@@ -74,6 +75,26 @@ def test_windows_never_see_the_future():
         r = ws.rows[i]
         assert all(years[j] <= t for j in r if j >= 0)
         assert years[r[-1]] == t  # right-aligned at t
+
+
+def test_train_only_winsorization_ignores_later_years():
+    df = pd.DataFrame({"industry": "A", "year": [2000] * 100 + [2020] * 100, "x": list(range(100)) + [10_000] * 100})
+    cfg = Config(ratios=("x",), winsor_q=0.05)
+    early = winsorize(df, cfg, until=2010)
+    assert early["x"].max() == np.quantile(range(100), 0.95)  # bounds from 2000 only
+    assert winsorize(df, cfg)["x"].max() == 10_000  # all-years bounds are pulled up by 2020
+
+
+def test_purging_keeps_only_fully_observed_labels():
+    p = _panel()
+    items = np.eye(3, dtype=bool)[p["year"].to_numpy() % 3]
+    d = dict(panel=p, items_ia=items, items_gl=items, vocab=["a", "b", "c"])
+    cfg = Config(window=3, horizon=2, min_history=1, train_end=2007, valid_end=2009)
+    S, _ = windows(d, cfg, purge=("train", "valid"))
+    assert (S["train"].meta["t"] + 2 <= 2007).all() and (S["valid"].meta["t"] + 2 <= 2009).all()
+    S0, _ = windows(d, cfg)
+    assert len(S["test"].meta) == len(S0["test"].meta)  # the test windows are untouched
+    assert S0["train"].meta["t"].max() == 2007 > S["train"].meta["t"].max()
 
 
 def test_peer_rank_is_industry_relative_with_backoff():
