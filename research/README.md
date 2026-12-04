@@ -5,11 +5,11 @@ Thư mục này là phần **nghiên cứu** của dự án: thư viện data mi
 ```
 research/
 ├── iaesp/         thư viện: dữ liệu, ký hiệu hóa, cửa sổ chuỗi, bộ khai phá, thống kê tương phản,
-│                  mô hình, đánh giá, thực nghiệm E1–E7, hình và báo cáo tự sinh
+│                  mô hình, đánh giá, thực nghiệm E1–E10, manifest, hình và báo cáo tự sinh
 ├── notebooks/     5 notebook đã chạy sẵn, mỗi notebook một chương
-├── tests/         16 test (brute-force miner, Fisher/FDR, nhãn và kiểm duyệt, đầu-cuối) + mẫu 1.200 DN
+├── tests/         24 test (brute-force miner, Fisher/FDR, nhãn, kiểm duyệt, purging, hoán vị, mô hình phân cấp, manifest, đầu-cuối, đối chiếu web) + mẫu 1.200 DN
 ├── data/          dữ liệu thật: file gốc (raw/) và us_firms.csv do `iaesp data us` tạo ra
-└── outputs/       kết quả của `iaesp run`, `iaesp experiments`, `iaesp e7` (bảng, hình, mô hình, REPORT.md)
+└── outputs/       kết quả của `iaesp run`, `iaesp experiments`, `iaesp e7`, `e8`, `e9`, `e10` (bảng, hình, mô hình, REPORT.md)
 ```
 
 ## Notebook
@@ -18,11 +18,11 @@ Mỗi notebook có code chạy được, bảng, hình và nhận xét. Notebook
 
 | Notebook | Nội dung | Mã nguồn chính (`iaesp/`) |
 |---|---|---|
-| [01_du_lieu_va_ky_hieu_hoa.ipynb](notebooks/01_du_lieu_va_ky_hieu_hoa.ipynb) | Dữ liệu, ký hiệu hóa theo ngành, sự kiện trước phá sản, cắt cửa sổ và chia tập theo thời gian | `data_io.py`, `symbolize.py`, `sequences.py` |
+| [01_du_lieu_va_ky_hieu_hoa.ipynb](notebooks/01_du_lieu_va_ky_hieu_hoa.ipynb) | Dữ liệu, thiếu dữ liệu và phân phối theo lớp (EDA), ký hiệu hóa theo ngành, sự kiện trước phá sản, cắt cửa sổ và chia tập theo thời gian | `data_io.py`, `symbolize.py`, `sequences.py` |
 | [02_khai_pha_chuoi.ipynb](notebooks/02_khai_pha_chuoi.ipynb) | Thuật toán khai phá mẫu tuần tự phân tầng; **E7**: tính đúng so với brute-force và thư viện SPMF, một lần duyệt so với từng tầng, khả năng mở rộng | `miner.py`, `scalability.py` |
 | [03_thong_ke_tuong_phan.ipynb](notebooks/03_thong_ke_tuong_phan.ipynb) | Growth rate, shrinkage Bayes, Fisher + BH-FDR, productive, Cochran Q; phễu lọc ESP; chọn W, ρ, top-k | `contrast.py`, `models.py` |
-| [04_mo_hinh_va_ablation.ipynb](notebooks/04_mo_hinh_va_ablation.ipynb) | 8 mô hình, khoảng tin cậy bootstrap, so sánh cặp, phát hiện sớm, ablation | `models.py`, `evaluate.py`, `pipeline.py` |
-| [05_thuc_nghiem_E1_E6.ipynb](notebooks/05_thuc_nghiem_E1_E6.ipynb) | Khai phá theo ngành hay khai phá gộp: E1–E6 tìm câu trả lời và nguyên nhân | `experiments.py` |
+| [04_mo_hinh_va_ablation.ipynb](notebooks/04_mo_hinh_va_ablation.ipynb) | 8 mô hình, khoảng tin cậy bootstrap, so sánh cặp, phát hiện sớm, ablation; **E8**: kiểm tra giao thức (winsorize chỉ trên train, purging) và doanh nghiệp mới, dao động theo seed; **E10a**: kiểm định hoán vị theo doanh nghiệp + Holm | `models.py`, `evaluate.py`, `pipeline.py`, `protocol.py`, `extended.py` |
+| [05_thuc_nghiem_E1_E6.ipynb](notebooks/05_thuc_nghiem_E1_E6.ipynb) | Khai phá theo ngành hay khai phá gộp: E1–E6 tìm câu trả lời và nguyên nhân; **E9**: bảng 2×2 ký hiệu hóa × mức khai phá; **E10b–c**: stability selection, mô hình phân cấp | `experiments.py`, `factorial.py`, `extended.py` |
 
 Các chương này cũng có trên web, ở khu **Data Mining Lab** (`iaesp serve`, nhóm "Nghiên cứu" ở thanh bên).
 
@@ -34,10 +34,14 @@ Chạy từ thư mục gốc của repo:
 pip install -e ".[dev,research]"
 iaesp data us            # tải dữ liệu thật -> research/data/us_firms.csv
 iaesp run                # pipeline chính -> research/outputs/            (~20 phút)
-iaesp experiments        # E1–E6        -> research/outputs/experiments/  (~15 phút)
+iaesp experiments        # E1–E6        -> research/outputs/experiments/  (~20 phút)
 iaesp e7                 # E7a–e        -> research/outputs/experiments/  (~22 phút)
 iaesp e7 --parts f --spmf spmf.jar   # E7f: đối chiếu SPMF (cần Java 25+)
-pytest                   # 16 test
+iaesp e8                 # E8: giao thức chặt hơn + doanh nghiệp mới       (~5 phút; --fresh chọn lại tham số, ~25 phút)
+iaesp e9                 # E9: bảng 2×2 ký hiệu hóa × mức khai phá         (~3 phút)
+iaesp e10                # E10: hoán vị, stability selection, phân cấp     (~30 phút; --parts p|s|h)
+iaesp manifest           # outputs/manifest.json: phiên bản, cấu hình, SHA-256
+pytest                   # 24 test
 jupyter lab research/notebooks/
 ```
 
