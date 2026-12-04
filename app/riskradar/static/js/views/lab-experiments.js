@@ -7,12 +7,14 @@ const GROUP_VI = { "industry-specific": "riêng ngành", shared: "nhiều ngành
 
 export default async function labExperiments(el) {
   const d = await cached("/api/lab/experiments");
-  setHeader("Lab · Phân tích sâu E1–E6", "Khai phá theo ngành hay khai phá gộp: nguyên nhân và độ vững");
+  setHeader("Lab · Phân tích sâu E1–E6, E9, E10", "Khai phá theo ngành hay khai phá gộp: nguyên nhân và độ vững");
   const e1 = [...d.e1].sort((a, b) => a.train_failures - b.train_failures);
   const e2 = d.e2.filter(r => r.scope === "all ESPs" && r.family === "industry-aware mining");
   const e3 = d.e3, real = e3.find(r => r.partition === "real industries"), none = e3.find(r => r.partition.startsWith("none"));
   const rnd = e3.filter(r => r.partition.startsWith("random"));
   const rndMean = rnd.reduce((a, r) => a + r.pr_auc, 0) / rnd.length;
+  const rndLo = Math.min(...rnd.map(r => r.pr_auc)), rndHi = Math.max(...rnd.map(r => r.pr_auc));
+  const e3s = d.summary?.e3 || {}, e4s = Object.fromEntries((d.summary?.e4 || []).map(r => [r.frac, r]));
   const fr = [...new Set(d.e4.map(r => r.frac))].sort((a, b) => a - b);
   const agg = (f, k) => { const g = d.e4.filter(r => r.frac === f).map(r => r[k]); return { m: g.reduce((a, b) => a + b, 0) / g.length, lo: Math.min(...g), hi: Math.max(...g) }; };
   const nfail = fr.map(f => Math.round(d.e4.filter(r => r.frac === f).reduce((a, r) => a + r.train_failures, 0) / d.e4.filter(r => r.frac === f).length));
@@ -22,6 +24,10 @@ export default async function labExperiments(el) {
   const spec = e2.find(r => r.group === "industry-specific"), pooled = e2.find(r => r.group === "pooled (ALL)");
   const e6sig = d.e6.filter(r => { const m = String(r[`${M3} - pooled`] || "").match(/\[(-?[\d.]+),\s*([+-]?[\d.]+)\]/); return m && +m[2] < 0; }).length;
   const e6cols = Object.keys(d.e6[0]).filter(k => !["variant", "test_windows", "test_failures"].includes(k) && !k.includes(" - "));
+  const e9 = d.e9 || [], cell = k => e9.find(r => r.cell.startsWith(k) && !r.cell.includes("same budget"));
+  const e9same = k => e9.find(r => r.cell.startsWith(k) && r.cell.includes("same budget"));
+  const e9d = v => (d.e9_paired || []).find(r => r.versus === v);
+  const e10 = d.e10 || {};
 
   el.innerHTML = `<div class="stack">
   ${labHero("experiments", {
@@ -29,13 +35,14 @@ export default async function labExperiments(el) {
     kpis: [
       { label: "E1 · tương quan ca huấn luyện ~ lợi ích", value: sp ? `ρ = ${fmt.num(sp[0], 2)}` : "–", foot: sp ? `Spearman, p = ${fmt.num(sp[1], 2)} (10 ngành)` : "" },
       { label: "E2 · ESP riêng ngành lặp lại trên test", value: spec ? fmt.pct(spec.gr_test_ge_rho, 0) : "–", foot: pooled ? `so với ${fmt.pct(pooled.gr_test_ge_rho, 0)} của ESP toàn thị trường` : "" },
-      { label: "E3 · nhóm ngẫu nhiên vs ngành thật", value: `${fmt.num(rndMean)} / ${fmt.num(real.pr_auc)}`, foot: `khai phá gộp: ${fmt.num(none.pr_auc)}` },
+      { label: "E3 · nhóm ngẫu nhiên vs ngành thật", value: `${fmt.num(rndMean)} / ${fmt.num(real.pr_auc)}`, foot: `trung bình ${rnd.length} lần; khai phá gộp: ${fmt.num(none.pr_auc)}` },
       { label: "E5 · back-off phân cấp (test)", value: hbTest[HB] ? fmt.num(hbTest[HB]["PR-AUC"]) : "–", foot: `τ = ${hb.tau ?? "–"}, k_all = ${hb.k_all ?? "–"}, k_ind = ${hb.k_ind ?? "–"}` },
     ],
     findings: [
       `<b>Nguyên nhân chính là phân mảnh dữ liệu.</b> Ngành thật (${fmt.num(real.pr_auc)}) tốt hơn nhóm <i>ngẫu nhiên</i> cùng kích thước (${fmt.num(rndMean)}), nên thông tin ngành không vô ích; nhưng mọi cách chia đều kém khai phá gộp (${fmt.num(none.pr_auc)}): cái giá của việc chia nhỏ lớn hơn phần ngành mang lại.`,
       spec ? `ESP riêng ngành <b>khó lặp lại</b>: chỉ ${fmt.pct(spec.gr_test_ge_rho, 0)} còn GR ≥ ρ trên các năm test, GR trung vị co từ ${fmt.num(spec.median_gr_train, 1)} xuống ${fmt.num(spec.median_gr_test, 1)}; ESP toàn thị trường giữ nguyên (${fmt.num(pooled.median_gr_train, 1)} → ${fmt.num(pooled.median_gr_test, 1)}). Đây là "lời nguyền người thắng" của tìm kiếm trên tầng nhỏ.` : "",
-      `Theo ngành thấp hơn gộp ở cả ba thiết lập của E6; khoảng tin cậy không chứa 0 ở ${e6sig} trên 3 thiết lập. Back-off phân cấp (E5) chọn trên kiểm định không vượt được khai phá gộp: thông tin ngành nên đi vào <b>ký hiệu hoặc mô hình</b> (B3, B4, M4), không phải vào phân tầng khai phá.`,
+      `Theo ngành thấp hơn gộp ở cả ba thiết lập của E6; khoảng tin cậy không chứa 0 ở ${e6sig} trên 3 thiết lập. Back-off phân cấp (E5) chọn trên kiểm định không vượt được khai phá gộp.`,
+      e9.length ? `Bảng 2×2 (E9): khai phá gộp tốt hơn khai phá theo ngành với <b>cả hai</b> cách ký hiệu hóa, còn ký hiệu hóa theo ngành không giúp thêm (${fmt.num(cell("C")["PR-AUC"])} so với ${fmt.num(cell("D")["PR-AUC"])} khi khai phá theo ngành). Trên dữ liệu này, ngành chỉ còn vai trò intercept trong mô hình.` : "",
     ].filter(Boolean),
   })}
 
@@ -46,11 +53,14 @@ export default async function labExperiments(el) {
         tip: `${r.industry}\n${r.train_failures} ca huấn luyện · ${r.test_failures} ca test\nTheo ngành ${fmt.num(r.pr_auc_industry_aware)} · gộp ${fmt.num(r.pr_auc_pooled)} · B2 ${fmt.num(r.pr_auc_b2)}\nChênh ${fmt.signed(r.diff)} [${fmt.num(r.lo)}; ${fmt.num(r.hi)}]` })),
         fmt: v => fmt.signed(v, 2), width: 760, labelW: 250, rowH: 30, zero: true }),
       `Chỉ ${e1.filter(r => r.hi < 0).length} ngành có chênh lệch âm có ý nghĩa, không ngành nào dương có ý nghĩa. Tương quan Spearman giữa số ca huấn luyện và lợi ích là ${sp ? fmt.num(sp[0], 2) : "–"} (p = ${sp ? fmt.num(sp[1], 2) : "–"}): có xu hướng ngành nhiều dữ liệu hưởng lợi hơn, nhưng với 10 ngành thì chưa đủ bằng chứng.`)}
-    ${section("E3", "Ngành thật hay nhóm ngẫu nhiên?", "Khai phá theo tầng với tầng là ngành thật, nhóm ngẫu nhiên cùng kích thước (3 lần), hoặc không phân tầng. Mô hình ESP-LR, PR-AUC test.",
-      hbars({ rows: e3.map(r => ({ label: r.partition === "real industries" ? "Ngành thật" : r.partition.startsWith("none") ? "Không phân tầng (gộp)" : `Ngẫu nhiên #${r.seed}`, value: r.pr_auc,
-        color: r.partition === "real industries" ? "var(--c2)" : r.partition.startsWith("none") ? "var(--accent)" : "var(--bar-neutral)", bold: !r.partition.startsWith("random") })),
-        fmt: v => fmt.num(v, 2), width: 520, labelW: 180, rowH: 34 }),
-      `Ngành thật hơn nhóm ngẫu nhiên ${fmt.signed(real.pr_auc - rndMean)}: phân tầng theo ngành có ý nghĩa hơn chia bừa. Nhưng so với không phân tầng, ngành thật vẫn ${fmt.signed(real.pr_auc - none.pr_auc)}, và nhóm ngẫu nhiên còn tệ hơn: phần lớn thiệt hại đến từ việc chia nhỏ dữ liệu.`)}
+    ${section("E3", "Ngành thật hay nhóm ngẫu nhiên?", `Khai phá theo tầng với tầng là ngành thật, nhóm ngẫu nhiên cùng kích thước (${rnd.length} lần), hoặc không phân tầng. Sự kiện vẫn ký hiệu theo ngành thật. Mô hình ESP-LR, PR-AUC test.`,
+      hbars({ rows: [
+        { label: "Không phân tầng (gộp)", value: none.pr_auc, color: "var(--accent)", bold: true },
+        { label: "Ngành thật", value: real.pr_auc, color: "var(--c2)", bold: true },
+        { label: `Nhóm ngẫu nhiên (${rnd.length} lần)`, value: rndMean, lo: rndLo, hi: rndHi, color: "var(--bar-neutral)", sub: `${fmt.num(rndMean)} (${fmt.num(rndLo)}–${fmt.num(rndHi)})`,
+          tip: `Nhóm ngẫu nhiên cùng kích thước, ${rnd.length} lần\ntrung bình ${fmt.num(rndMean)} · CI 95% của trung bình ${e3s.random_mean_ci ? `[${fmt.num(e3s.random_mean_ci[0])}; ${fmt.num(e3s.random_mean_ci[1])}]` : "–"}\nthấp nhất ${fmt.num(rndLo)} · cao nhất ${fmt.num(rndHi)}` }] ,
+        fmt: v => fmt.num(v, 2), width: 520, labelW: 200, rowH: 38 }),
+      `Ngành thật hơn nhóm ngẫu nhiên ${fmt.signed(real.pr_auc - rndMean)} và cao hơn cả ${rnd.filter(r => r.pr_auc < real.pr_auc).length}/${rnd.length} lần chia ngẫu nhiên: phân tầng theo ngành có ý nghĩa hơn chia bừa. Nhưng so với không phân tầng, ngành thật vẫn ${fmt.signed(real.pr_auc - none.pr_auc)}, và nhóm ngẫu nhiên còn tệ hơn: phần lớn thiệt hại đến từ việc chia nhỏ dữ liệu. Thanh xám: trung bình; vạch: thấp nhất–cao nhất.`)}
   </div>
 
   <div class="grid g-2">
@@ -62,12 +72,12 @@ export default async function labExperiments(el) {
       + `<div class="table-wrap" style="margin-top:10px"><table class="t"><thead><tr><th>Loại</th><th class="num">GR train</th><th class="num">GR test</th><th class="num">Ý nghĩa (test)</th><th class="num">Ca test</th></tr></thead><tbody>
         ${e2.map(r => `<tr><td class="nowrap">${esc(GROUP_VI[r.group] || r.group)}</td><td class="num">${fmt.num(r.median_gr_train, 1)}</td><td class="num"><b>${fmt.num(r.median_gr_test, 1)}</b></td><td class="num">${fmt.pct(r.significant_q05, 0)}</td><td class="num">${fmt.num(r.median_test_failures, 0)}</td></tr>`).join("")}</tbody></table></div>`,
       `Hầu hết ESP vẫn giữ đúng chiều, nhưng ESP riêng ngành chỉ có ý nghĩa thống kê trên test ở ${fmt.pct(spec?.significant_q05, 0)} trường hợp, phần lớn do mỗi ngành chỉ có khoảng ${fmt.num(spec?.median_test_failures, 0)} ca test. GR co lại mạnh: ước lượng trên tầng nhỏ bị phóng đại.`)}
-    ${section("E4", "Đường học", "Lấy mẫu 25–100% DN huấn luyện (3 lần). Nếu chỉ thiếu dữ liệu, khai phá theo ngành sẽ đuổi kịp khi dữ liệu tăng.",
+    ${section("E4", "Đường học", `Lấy mẫu 25–75% DN huấn luyện (${d.e4.filter(r => r.frac === fr[0]).length} lần mỗi mức) và 100%. Nếu chỉ thiếu dữ liệu, khai phá theo ngành sẽ đuổi kịp khi dữ liệu tăng. Dải màu: thấp nhất–cao nhất.`,
       lineChart({ xs: nfail, fmtX: v => fmt.int(v), fmtY: v => fmt.num(v, 2), xLabel: "số ca phá sản huấn luyện", yLabel: "PR-AUC test", yMin: 0, width: 600, height: 290, labelW: 130,
         series: [
           { name: "Khai phá gộp", color: "var(--accent)", values: fr.map(f => agg(f, POOL).m), band: [fr.map(f => agg(f, POOL).lo), fr.map(f => agg(f, POOL).hi)] },
           { name: "Theo ngành (M3)", color: "var(--c2)", values: fr.map(f => agg(f, M3).m), band: [fr.map(f => agg(f, M3).lo), fr.map(f => agg(f, M3).hi)] }] }),
-      `Khoảng cách giữa hai đường ${gapNote(agg(fr[0], M3).m - agg(fr[0], POOL).m, agg(fr.at(-1), M3).m - agg(fr.at(-1), POOL).m)} (${fmt.signed(agg(fr[0], M3).m - agg(fr[0], POOL).m)} ở ${fmt.pct(fr[0], 0)} so với ${fmt.signed(agg(fr.at(-1), M3).m - agg(fr.at(-1), POOL).m)} ở 100%). Với ${nfail.at(-1)} ca, dữ liệu Mỹ chưa đủ lớn để khai phá theo ngành có lợi.`)}
+      `Khoảng cách giữa hai đường ${gapNote(agg(fr[0], M3).m - agg(fr[0], POOL).m, agg(fr.at(-1), M3).m - agg(fr.at(-1), POOL).m)} (${fr.map(f => `${fmt.signed(agg(f, M3).m - agg(f, POOL).m)}${e4s[f]?.gap_lo != null ? ` ${ci(e4s[f].gap_lo, e4s[f].gap_hi)}` : ""} ở ${fmt.pct(f, 0)}`).join("; ")}). Khai phá theo ngành không thắng lần nào trong ${d.e4.filter(r => r.frac < 1).length} lần lấy mẫu. Với ${nfail.at(-1)} ca, dữ liệu Mỹ chưa đủ lớn để khai phá theo ngành có lợi.`)}
   </div>
 
   <div class="stack">
@@ -84,8 +94,61 @@ export default async function labExperiments(el) {
       `Trong cả ba thiết lập, B2 (GBDT) tốt nhất và khai phá theo ngành thấp hơn khai phá gộp; khoảng tin cậy của chênh lệch không chứa 0 ở ${e6sig} trên 3 thiết lập${e6sig < 3 ? ", thiết lập còn lại có cận trên sát 0" : ""}. Thứ tự các mô hình còn lại chỉ đổi chỗ giữa những cặp sát nhau. Hướng của kết luận không phụ thuộc vào một lựa chọn chia dữ liệu cụ thể.`)}
   </div>
 
+  ${e9.length ? section("E9", "Bảng 2×2: cách ký hiệu hóa × mức khai phá", "Cùng cửa sổ, cùng tham số, cùng mô hình ESP-LR có intercept ngành; chỉ đổi hai yếu tố. Hai dòng cuối: khai phá gộp được cho đúng số đặc trưng của bản khai phá theo ngành.",
+    `<div class="grid" style="align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+      <div class="table-wrap"><table class="t"><thead><tr><th>Ký hiệu hóa \\ Khai phá</th><th class="num">Gộp</th><th class="num">Theo ngành</th></tr></thead><tbody>
+        <tr><td>Toàn thị trường</td><td class="num"><b>${fmt.num(cell("A")["PR-AUC"])}</b><br>${ci(cell("A").ap_lo, cell("A").ap_hi)}<div class="faint small">${fmt.int(cell("A").n_features)} đặc trưng</div></td><td class="num">${fmt.num(cell("C")["PR-AUC"])}<br>${ci(cell("C").ap_lo, cell("C").ap_hi)}<div class="faint small">${fmt.int(cell("C").n_features)} đặc trưng</div></td></tr>
+        <tr><td>Theo ngành</td><td class="num">${fmt.num(cell("B")["PR-AUC"])}<br>${ci(cell("B").ap_lo, cell("B").ap_hi)}<div class="faint small">${fmt.int(cell("B").n_features)} đặc trưng</div></td><td class="num">${fmt.num(cell("D")["PR-AUC"])}<br>${ci(cell("D").ap_lo, cell("D").ap_hi)}<div class="faint small">${fmt.int(cell("D").n_features)} đặc trưng (M3)</div></td></tr>
+      </tbody></table></div>
+      <div class="table-wrap"><table class="t"><thead><tr><th>So với D (M3)</th><th class="num">Δ PR-AUC</th><th class="num">KTC 95%</th><th></th></tr></thead><tbody>
+        ${(d.e9_paired || []).map(r => `<tr><td class="small">${esc(r.versus.replace("market-wide", "toàn TT").replace("industry-relative", "theo ngành").replace("per-industry", "khai phá theo ngành").replace("pooled", "gộp").replace("same budget", "cùng số đặc trưng"))}</td><td class="num">${fmt.signed(-r.mean_diff)}</td><td class="num">${ci(-r.hi, -r.lo)}</td><td>${sig(-r.hi, -r.lo)}</td></tr>`).join("")}
+      </tbody></table></div></div>`,
+    `Khai phá gộp tốt hơn khai phá theo ngành ở cả hai hàng; ký hiệu hóa theo ngành không làm tốt hơn ở cột nào. Khi cho khai phá gộp đúng ${fmt.int(e9same("B")?.n_features)} đặc trưng như M3, chênh lệch B − D thu hẹp từ ${fmt.signed(-(e9d(cell("B").cell)?.mean_diff ?? 0))} còn ${fmt.signed(-(e9same("B") ? e9d(e9same("B").cell)?.mean_diff ?? 0 : 0))}: một phần thua thiệt của khai phá theo ngành đến từ việc có nhiều đặc trưng thưa hơn.`) : ""}
+
+  ${e10Sections(e10)}
+
   <div class="callout info">${'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'}<div>
-    <b>Bài học về khai phá dữ liệu.</b> Phân tầng khai phá nhân số phép thử và chia nhỏ dữ liệu. Khi mỗi tầng chỉ có vài chục trường hợp dương, mẫu "nổi trội" trong tầng phần lớn là nhiễu được chọn lọc, kể cả khi đã có FDR và shrinkage. Thông tin ngành có giá trị (B3/B4 chuẩn hóa theo ngành vẫn tốt), nhưng nên đưa vào ở bước biểu diễn và mô hình hơn là ở bước tìm mẫu.</div></div>
+    <b>Bài học về khai phá dữ liệu.</b> Phân tầng khai phá nhân số phép thử và chia nhỏ dữ liệu. Khi mỗi tầng chỉ có vài chục trường hợp dương, mẫu "nổi trội" trong tầng phần lớn là nhiễu được chọn lọc, kể cả khi đã có FDR và shrinkage. Trên dữ liệu này, đưa ngành vào bước ký hiệu hóa cũng không giúp (E9), GBDT trên tỷ số thô (B2) không thua bản chuẩn hóa theo ngành (B3), và mô hình phân cấp cho phép mỗi ngành lệch khỏi mẫu chung cũng không vượt khai phá gộp (E10c). Ngành có mang tín hiệu (E3: tốt hơn chia ngẫu nhiên), nhưng với 38–157 ca phá sản mỗi ngành thì chưa đủ để khai thác riêng.</div></div>
+  </div>`;
+}
+
+// E10b stability selection, E10c hierarchical ESP-LR
+const STAB_VI = {
+  "pooled mining": "Khai phá gộp (top 40)",
+  shared: "Theo ngành: dùng chung nhiều ngành",
+  universal: "Theo ngành: đạt chuẩn ở mọi ngành",
+  "industry-specific": "Theo ngành: riêng một ngành",
+  "universal (ALL)": "Tầng ALL gắn nhãn phổ quát",
+};
+const STAB_ORDER = ["pooled mining", "shared", "universal", "industry-specific", "universal (ALL)"];
+function e10Sections(e10) {
+  if (!e10.stability && !e10.hier_test) return "";
+  const stab = STAB_ORDER.map(g => (e10.stability || []).find(r => r.group === g)).filter(Boolean);
+  const st = Object.fromEntries((e10.stable_test || []).map(r => [r.model, r]));
+  const sp = m => (e10.stable_paired || []).find(r => r.versus === m);
+  const ht = Object.fromEntries((e10.hier_test || []).map(r => [r.model, r]));
+  const hp = m => (e10.hier_paired || []).find(r => r.versus === m);
+  const H = "Hierarchical ESP-LR", SP = "Stable pooled ESP-LR", SI = "Stable per-industry ESP-LR";
+  const hb = e10.summary?.hier_params || {};
+  const NEW = { [H]: "Phân cấp (E10c)", [SP]: "Gộp, chỉ ESP ổn định (E10b)", [SI]: "Theo ngành, chỉ ESP ổn định (E10b)" };
+  const label = m => NEW[m] || `${code(m)} · ${MODEL_VI[m] || m}`;
+  const said = r => r ? (r.lo > 0 || r.hi < 0 ? "có ý nghĩa" : "chưa có ý nghĩa") : "–";
+  const testRows = (rows, hl) => hbars({ rows: rows.filter(Boolean).map(r => ({ label: label(r.model), value: r["PR-AUC"], lo: r.ap_lo, hi: r.ap_hi,
+    color: r.model === hl ? "var(--c3)" : r.model === POOL ? "var(--accent)" : r.model === M3 ? "var(--c2)" : "var(--bar-neutral)", bold: r.model === hl })),
+    fmt: v => fmt.num(v, 2), width: 600, labelW: 290, rowH: 34 });
+  const byInd = e10.stability_by_industry || [];
+  return `<div class="grid g-2">
+    ${stab.length ? section("E10b", "Stability selection: ESP có ổn định?", `Khai phá lại trên ${e10.summary?.n_subsamples ?? 20} nửa mẫu doanh nghiệp train; tần suất mỗi ESP đã chọn được chọn lại ở cùng tầng. Thanh: trung vị tần suất; rê chuột để xem tỉ lệ đạt ≥ 60% và ≥ 80%. Bên dưới: mô hình chỉ dùng ESP ổn định (test).`,
+      hbars({ rows: stab.map(r => ({ label: `${STAB_VI[r.group] || r.group} (${fmt.int(r.n)})`, value: r.median,
+        color: r.group === "pooled mining" ? "var(--accent)" : r.group === "industry-specific" ? "var(--c2)" : "var(--bar-neutral)",
+        sub: fmt.pct(r.median, 0), tip: `${STAB_VI[r.group] || r.group}: ${fmt.int(r.n)} ESP\ntrung vị ${fmt.pct(r.median, 0)} · trung bình ${fmt.pct(r.mean, 0)}\n≥ 60%: ${fmt.pct(r.ge_60, 0)} · ≥ 80%: ${fmt.pct(r.ge_80, 0)}` })),
+        fmt: v => fmt.pct(v, 0), width: 600, labelW: 290, rowH: 34, min: 0, max: 1 })
+      + (st[SP] ? `<div style="margin-top:12px">${testRows([st[SP], st[POOL], st[SI], st[M3]], SP)}</div>` : ""),
+      `ESP của khai phá gộp gần như luôn được chọn lại; ESP riêng một ngành chỉ ${fmt.pct(stab.find(r => r.group === "industry-specific")?.median, 0)}${byInd.length ? `, và theo ngành trung vị thấp nhất là ${esc(byInd.reduce((a, b) => (b.median_freq < a.median_freq ? b : a)).stratum)} (${fmt.pct(Math.min(...byInd.map(r => r.median_freq)), 0)})` : ""}. Chỉ giữ ESP ổn định (π = ${st[SP]?.pi ?? "–"}, chọn trên kiểm định): mô hình gộp đạt ${fmt.num(st[SP]?.["PR-AUC"])} so với ${fmt.num(st[POOL]?.["PR-AUC"])} (${fmt.signed(-(sp(SP)?.mean_diff ?? 0))}, ${said(sp(SP))}); bản theo ngành ${fmt.num(st[SI]?.["PR-AUC"])}, ngang M3.`) : ""}
+    ${ht[H] ? section("E10c", "Mô hình phân cấp (partial pooling)", `Mỗi mẫu có hệ số chung và một độ lệch theo ngành, co về 0 bằng phạt L2 (độ lớn s). Mẫu chung: 40 ESP gộp; thêm k_ind ESP mỗi ngành. k_ind = 0, s = 0 chính là Pooled ESP-LR. Kiểm định chọn k_ind = ${hb.k_ind ?? "–"}, s = ${hb.s ?? "–"} (${fmt.num(e10.summary?.hier_valid_pr_auc)}).`,
+      testRows([ht[H], ht[POOL], ht[M3]], H)
+      + `<div class="table-wrap" style="margin-top:10px"><table class="t"><thead><tr><th>Phân cấp so với</th><th class="num">Δ PR-AUC [KTC 95%]</th><th></th></tr></thead><tbody>${[POOL, M3].map(m => hp(m)).filter(Boolean).map(r => `<tr><td class="nowrap">${esc(code(r.versus))}</td><td class="num">${fmt.signed(r.mean_diff)} ${ci(r.lo, r.hi)}</td><td>${sig(r.lo, r.hi)}</td></tr>`).join("")}</tbody></table></div>`,
+      `Trên test, mô hình phân cấp ngang M3 và thấp hơn khai phá gộp. Giống back-off E5: kiểm định 2011–2013 ưa mẫu theo ngành, test 2014–2017 thì không. Cho mỗi ngành lệch khỏi mẫu chung, có co, vẫn không bù được độ nhiễu của mẫu ngành khi mỗi ngành chỉ có 38–157 ca phá sản.`) : ""}
   </div>`;
 }
 

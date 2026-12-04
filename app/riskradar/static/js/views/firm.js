@@ -63,7 +63,7 @@ export default async function firm(el, [id]) {
 
   <div class="grid g-main">
     <div class="panel">
-      <div class="panel-head"><div><h2>Vì sao bị cảnh báo</h2><p class="hint">Chuỗi tín hiệu (ESP) khai phá từ dữ liệu lịch sử mà doanh nghiệp này khớp. So sánh tần suất ở DN sắp phá sản và DN bình thường.</p></div>
+      <div class="panel-head"><div><h2>Tín hiệu liên quan</h2><p class="hint">Chuỗi tín hiệu (ESP) khai phá từ dữ liệu lịch sử mà doanh nghiệp này khớp, kèm tần suất ở DN sắp phá sản và DN bình thường. Mô hình chấm điểm không dùng các chuỗi này làm đầu vào.</p></div>
         ${withSignals.length ? `<select id="win" style="min-width:200px">${withSignals.map(w => `<option value="${w.t}" ${w.t === pick ? "selected" : ""}>Năm ${w.t} · ${fmt.pct(w.risk[model])}</option>`).join("")}</select>` : ""}</div>
       <div id="signals"></div>
     </div>

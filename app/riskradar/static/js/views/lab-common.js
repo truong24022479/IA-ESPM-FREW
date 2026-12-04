@@ -5,8 +5,8 @@ export const CHAPTERS = [
   { id: "data", n: 1, title: "Dữ liệu & ký hiệu hóa", nb: "01_du_lieu_va_ky_hieu_hoa.ipynb", src: ["data_io.py", "symbolize.py", "sequences.py"] },
   { id: "mining", n: 2, title: "Thuật toán khai phá & hiệu năng", nb: "02_khai_pha_chuoi.ipynb", src: ["miner.py", "scalability.py"] },
   { id: "contrast", n: 3, title: "Thống kê tương phản & ESP", nb: "03_thong_ke_tuong_phan.ipynb", src: ["contrast.py", "models.py"] },
-  { id: "models", n: 4, title: "So sánh mô hình & ablation", nb: "04_mo_hinh_va_ablation.ipynb", src: ["models.py", "evaluate.py", "pipeline.py"] },
-  { id: "experiments", n: 5, title: "Phân tích sâu E1–E6", nb: "05_thuc_nghiem_E1_E6.ipynb", src: ["experiments.py"] },
+  { id: "models", n: 4, title: "So sánh mô hình & ablation", nb: "04_mo_hinh_va_ablation.ipynb", src: ["models.py", "evaluate.py", "pipeline.py", "protocol.py", "extended.py"] },
+  { id: "experiments", n: 5, title: "Phân tích sâu E1–E6, E9, E10", nb: "05_thuc_nghiem_E1_E6.ipynb", src: ["experiments.py", "factorial.py", "extended.py"] },
 ];
 
 export const MODEL_VI = {

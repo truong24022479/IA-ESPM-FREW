@@ -12,6 +12,13 @@ const ABL_VI = {
   "- sequence order (itemsets)": "− thứ tự thời gian (chỉ itemset)",
 };
 const st = { ref: null, metric: "PR-AUC" };
+const VAR_VI = {
+  main: "Chính",
+  "winsor-train": "Winsorize chỉ trên train",
+  strict: "Chặt: + chọn lại tham số sau purging",
+  "purged-train": "Đối chứng: bỏ train 2009–2010",
+};
+const SHOW = ["B2 GBDT-Raw+Lags", "B3 GBDT-IndNorm+Lags", "M4 Hybrid (B4+IA-ESP)", "M1 G-ESP (CAEP)", "Pooled ESP-LR", "M3 IA-ESP-LR", "B1 Logit-Ratios"];
 
 export default async function labModels(el) {
   const [d, s] = await Promise.all([cached("/api/lab/models"), cached("/api/summary")]);
@@ -26,6 +33,8 @@ export default async function labModels(el) {
   st.ref ??= refs[0];
   const leadModels = [...new Set(d.lead.map(r => r.model))];
   const COLORS = ["var(--accent)", "var(--c2)", "var(--c3)", "var(--c4)"];
+  const seeds = d.e8?.summary?.seeds || {};
+  const seedCell = m => seeds[m] ? `${fmt.num(seeds[m].mean)} <span class="muted">± ${fmt.num(seeds[m].std)}</span>` : `<span class="muted" title="logistic/CAEP: không phụ thuộc seed">=</span>`;
   const pick = [d.deployed, bestESP.model, m3.model, test.find(r => r.model.startsWith("B1")).model].filter((v, i, a) => a.indexOf(v) === i);
 
   el.innerHTML = `<div class="stack">
@@ -44,25 +53,25 @@ export default async function labModels(el) {
     ].filter(Boolean),
   })}
 
-  ${section("4.1", "PR-AUC trên tập test, khoảng tin cậy 95%", `Bootstrap theo doanh nghiệp. Tím: mô hình triển khai; cam: mô hình dùng ESP; xám: mô hình chỉ dùng tỷ số.`,
+  ${section("4.1", "PR-AUC trên tập test, khoảng tin cậy 95%", `PR-AUC tính bằng Average Precision. Bootstrap theo doanh nghiệp. Tím: mô hình triển khai; cam: mô hình dùng ESP; xám: mô hình chỉ dùng tỷ số.`,
     hbars({ rows: test.map(r => ({ label: `${code(r.model)} · ${MODEL_VI[r.model] || r.model}`, value: r["PR-AUC"], lo: r.ap_lo, hi: r.ap_hi, color: modelColor(r.model, d.deployed), bold: r.model === d.deployed })),
       fmt: v => fmt.num(v, 2), width: 1000, labelW: 330, rowH: 34, ref: te.rate, refLabel: "ngẫu nhiên" }),
     `Các khoảng tin cậy chồng lên nhau nhiều: với ${fmt.int(te.positives)} ca phá sản trên test, chênh lệch dưới khoảng 0,03 PR-AUC khó phân biệt với nhiễu. Vì vậy so sánh cặp có ghép cặp bootstrap (4.3) quan trọng hơn so thứ hạng.`)}
 
   <div class="grid g-2">
-    ${section("4.2", "Kiểm định và test", "PR-AUC trên tập kiểm định (2011–2013) và test (2014–2017). Mô hình được chọn bằng kiểm định.",
-      `<div class="table-wrap"><table class="t"><thead><tr><th>Mô hình</th><th class="num">Kiểm định</th><th class="num">Test</th><th class="num">ROC-AUC test</th><th class="num">Recall@5%</th></tr></thead><tbody>
+    ${section("4.2", "Kiểm định và test", "PR-AUC trên tập kiểm định (2011–2013) và test (2014–2017). Mô hình được chọn bằng kiểm định. Cột “10 seed”: GBDT dao động theo seed (early stopping), nên cho thêm trung bình ± độ lệch chuẩn qua 10 seed; “=” là mô hình không phụ thuộc seed.",
+      `<div class="table-wrap"><table class="t"><thead><tr><th>Mô hình</th><th class="num">Kiểm định</th><th class="num">Test</th><th class="num" title="Trung bình ± độ lệch chuẩn qua 10 seed (E8c)">Test, 10 seed</th><th class="num">ROC-AUC test</th><th class="num">Recall@5%</th></tr></thead><tbody>
       ${test.map(r => `<tr class="${r.model === d.deployed ? "hl" : ""}"><td class="nowrap" title="${esc(MODEL_VI[r.model] || "")}"><b>${code(r.model)}</b></td>
-        <td class="num">${fmt.num(valid[r.model]?.["PR-AUC"])}</td><td class="num"><b>${fmt.num(r["PR-AUC"])}</b></td><td class="num">${fmt.num(r["ROC-AUC"])}</td><td class="num">${fmt.pct(r["Recall@5%"], 0)}</td></tr>`).join("")}</tbody></table></div>`,
-      `Các mô hình GBDT đứng đầu ở cả hai tập. Thứ tự M1/M3 thì đảo ngược: M3 tốt hơn trên kiểm định (${fmt.num(valid[m3.model]?.["PR-AUC"])} so với ${fmt.num(valid[m1.model]?.["PR-AUC"])}) nhưng kém hơn trên test, thêm một dấu hiệu ESP theo ngành kém ổn định. B2 và M4 gần như ngang nhau trên kiểm định (${fmt.num(valid[d.deployed]?.["PR-AUC"])} và ${fmt.num(valid[test.find(r => r.model.startsWith("M4"))?.model]?.["PR-AUC"])}). Ứng dụng Risk Radar dùng B2 vì đơn giản hơn ở mức hiệu năng tương đương, và giải thích bằng ESP đi kèm.`)}
-    ${section("4.3", "So sánh cặp (bootstrap ghép cặp)", "Chênh lệch trung bình, khoảng tin cậy 95% và p một phía, cùng các mẫu bootstrap cho mọi mô hình.",
+        <td class="num">${fmt.num(valid[r.model]?.["PR-AUC"])}</td><td class="num"><b>${fmt.num(r["PR-AUC"])}</b></td><td class="num nowrap">${seedCell(r.model)}</td><td class="num">${fmt.num(r["ROC-AUC"])}</td><td class="num">${fmt.pct(r["Recall@5%"], 0)}</td></tr>`).join("")}</tbody></table></div>`,
+      `Các mô hình GBDT đứng đầu ở cả hai tập. Thứ tự M1/M3 thì đảo ngược: M3 tốt hơn trên kiểm định (${fmt.num(valid[m3.model]?.["PR-AUC"])} so với ${fmt.num(valid[m1.model]?.["PR-AUC"])}) nhưng kém hơn trên test, thêm một dấu hiệu ESP theo ngành kém ổn định. B2 và M4 gần như ngang nhau trên kiểm định (${fmt.num(valid[d.deployed]?.["PR-AUC"])} và ${fmt.num(valid[test.find(r => r.model.startsWith("M4"))?.model]?.["PR-AUC"])}). Ứng dụng Risk Radar dùng B2 vì đơn giản hơn ở mức hiệu năng tương đương trên validation, và hiển thị các ESP khớp như tín hiệu liên quan (B2 không dùng chúng làm đầu vào).`)}
+    ${section("4.3", "So sánh cặp (bootstrap ghép cặp)", "Chênh lệch trung bình và khoảng tin cậy 95%, cùng các mẫu bootstrap cho mọi mô hình. Số bên phải: tỉ lệ lần bootstrap có chênh lệch ≤ 0 (mô tả, không phải p-value đã hiệu chuẩn).",
       `<div class="toolbar" style="margin-bottom:10px"><label class="field">Mô hình tham chiếu<select id="ref">${refs.map(r => `<option ${r === st.ref ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></label>
         <label class="field">Chỉ số<div class="seg" id="metric">${["PR-AUC", "ROC-AUC"].map(m => `<button data-m="${m}" class="${m === st.metric ? "on" : ""}">${m}</button>`).join("")}</div></label></div>
       <div id="paired"></div>`)}
   </div>
 
   <div class="grid g-2">
-    ${section("4.4", "Phát hiện sớm", "Tỉ lệ DN phá sản đã bị cảnh báo khi còn cách năm nộp đơn 1, 2, 3 năm (ngưỡng chọn trên kiểm định, báo động giả ~10%).",
+    ${section("4.4", "Phát hiện sớm", "Tỉ lệ cửa sổ có cảnh báo ở đúng mốc 1, 2, 3 năm trước năm nộp đơn (ngưỡng chọn trên kiểm định ở báo động giả 10%). Mô hình học với h = 2, nên mốc 3 năm là quan sát thêm.",
       lineChart({ xs: [1, 2, 3], fmtX: v => `${v} năm trước`, fmtY: v => fmt.pct(v, 0), yMin: 0, width: 600, height: 280, labelW: 150,
         series: pick.map((m, i) => ({ name: `${code(m)}`, color: COLORS[i], values: [1, 2, 3].map(y => d.lead.find(r => r.model === m && r.years_before === y)?.detection_rate) })) }),
       `Mọi mô hình đều phát hiện tốt hơn khi gần năm phá sản. Ở 3 năm trước, ${code(d.deployed)} vẫn bắt được ${fmt.pct(d.lead.find(r => r.model === d.deployed && r.years_before === 3)?.detection_rate, 0)} số ca.`)}
@@ -75,7 +84,11 @@ export default async function labModels(el) {
       `Xanh lục: bỏ đi lại <b>tốt hơn</b>; cam: bỏ đi làm <b>kém hơn</b>. Thứ tự thời gian và shrinkage có ích; FDR gần như trung tính; ký hiệu theo ngành, khai phá theo ngành và lọc productive làm giảm hiệu năng dự báo trên dữ liệu này.`)}
   </div>
 
-  ${section("4.6", "Bảng chỉ số đầy đủ (test)", "KS: thống kê Kolmogorov–Smirnov; Brier: sai số bình phương xác suất (càng thấp càng tốt); Lift@5%: precision ở top 5% chia tỉ lệ nền.",
+  ${e8Sections(d.e8)}
+
+  ${permSection(d.e10a)}
+
+  ${section("4.10", "Bảng chỉ số đầy đủ (test)", "KS: thống kê Kolmogorov–Smirnov; Brier: sai số bình phương xác suất (càng thấp càng tốt); Lift@5%: precision ở top 5% chia tỉ lệ nền.",
     `<div class="table-wrap"><table class="t"><thead><tr><th>Mô hình</th>${["ROC-AUC", "PR-AUC", "KS", "Brier", "Recall@5%", "Precision@5%", "Lift@5%"].map(k => `<th class="num">${k}</th>`).join("")}</tr></thead><tbody>
     ${test.map(r => `<tr class="${r.model === d.deployed ? "hl" : ""}"><td><b>${esc(r.model)}</b></td>${["ROC-AUC", "PR-AUC", "KS", "Brier", "Recall@5%", "Precision@5%", "Lift@5%"].map(k => {
       const col = test.map(x => x[k]), top = k === "Brier" ? Math.min(...col) : Math.max(...col);
@@ -85,8 +98,8 @@ export default async function labModels(el) {
   const drawPaired = () => {
     const rows = d.paired.filter(r => r.reference === st.ref && r.metric === st.metric).sort((a, b) => b.mean_diff - a.mean_diff);
     el.querySelector("#paired").innerHTML = hbars({ rows: rows.map(r => ({ label: `${code(st.ref)} − ${code(r.versus)}`, value: r.mean_diff, lo: r.lo, hi: r.hi, dot: true,
-      color: r.lo > 0 ? "var(--ok)" : r.hi < 0 ? "var(--risk)" : "var(--text-3)", sub: `p=${fmt.num(r.p_one_sided, 3)}`,
-      tip: `${st.ref} − ${r.versus}\n${st.metric}: ${fmt.signed(r.mean_diff)} [${fmt.num(r.lo)}; ${fmt.num(r.hi)}]\np một phía = ${fmt.num(r.p_one_sided, 3)}` })),
+      color: r.lo > 0 ? "var(--ok)" : r.hi < 0 ? "var(--risk)" : "var(--text-3)", sub: `≤0: ${fmt.num(r.p_one_sided, 3)}`,
+      tip: `${st.ref} − ${r.versus}\n${st.metric}: ${fmt.signed(r.mean_diff)} [${fmt.num(r.lo)}; ${fmt.num(r.hi)}]\ntỉ lệ bootstrap ≤ 0: ${fmt.num(r.p_one_sided, 3)}` })),
       fmt: v => fmt.signed(v, 2), width: 600, labelW: 140, rowH: 30, zero: true })
       + `<div class="table-wrap" style="margin-top:8px"><table class="t"><tbody>${rows.map(r => `<tr><td class="nowrap" title="${esc(MODEL_VI[r.versus] || r.versus)}"><b>${code(r.versus)}</b></td><td class="num">${fmt.signed(r.mean_diff)}</td><td class="num">${ci(r.lo, r.hi)}</td><td class="nowrap">${sig(r.lo, r.hi)}</td></tr>`).join("")}</tbody></table></div>`;
   };
@@ -95,4 +108,53 @@ export default async function labModels(el) {
   el.querySelectorAll("#metric button").forEach(b => b.onclick = () => {
     st.metric = b.dataset.m; el.querySelectorAll("#metric button").forEach(x => x.classList.toggle("on", x === b)); drawPaired();
   });
+}
+
+// E10a: firm-level permutation test with Holm adjustment (4.9)
+function permSection(rows) {
+  if (!rows?.length) return "";
+  const pairs = [...new Set(rows.map(r => `${r.a}|${r.b}`))];
+  const get = (pr, pair) => rows.find(r => r.protocol === pr && `${r.a}|${r.b}` === pair);
+  const cell = r => r ? `<td class="num">${fmt.signed(r.diff)}</td><td class="num" style="${r.p_holm < 0.05 ? "font-weight:700;color:var(--accent)" : ""}">${fmtP(r.p_two_sided)} <span class="muted">(${fmtP(r.p_holm)})</span></td>` : "<td></td><td></td>";
+  return section("4.9", "E10a · Kiểm định hoán vị theo doanh nghiệp", "Với mỗi doanh nghiệp test, tráo điểm (đã đổi thành hạng) của hai mô hình với xác suất 1/2, cả cụm cửa sổ cùng tráo; 5.000 lần. p hai phía, trong ngoặc là p sau hiệu chỉnh Holm cho 7 so sánh của mỗi giao thức. Đậm: còn có ý nghĩa sau hiệu chỉnh.",
+    `<div class="table-wrap"><table class="t"><thead><tr><th>So sánh</th><th class="num">Chính: Δ</th><th class="num">p (Holm)</th><th class="num">Chặt (E8): Δ</th><th class="num">p (Holm)</th></tr></thead><tbody>
+      ${pairs.map(pair => { const [a, b] = pair.split("|"); return `<tr><td class="nowrap" title="${esc(a)} − ${esc(b)}"><b>${code(a)} − ${code(b)}</b></td>${cell(get("main", pair))}${cell(get("strict", pair))}</tr>`; }).join("")}
+    </tbody></table></div>`,
+    `Hoán vị và bootstrap cho cùng bức tranh. Kết luận vững nhất là mẫu tuần tự gộp vượt logistic (M1 − B1, có ý nghĩa ở cả hai giao thức sau hiệu chỉnh). Khai phá theo ngành kém khai phá gộp ở mọi so sánh; ở giao thức chính từng so sánh riêng lẻ chưa qua hiệu chỉnh đa so sánh, ở giao thức chặt M3 − Pooled qua. Các GBDT không khác nhau có ý nghĩa.`);
+}
+const fmtP = p => p < 0.001 ? "< 0,001" : fmt.num(p, p < 0.1 ? 3 : 2);
+
+// E8: protocol variants (4.6), new firms (4.7), seed sensitivity (4.8)
+function e8Sections(e8) {
+  if (!e8?.protocol) return "";
+  const vars = [...new Set(e8.protocol.map(r => r.variant))];
+  const pr = (v, m) => e8.protocol.find(r => r.variant === v && r.model === m);
+  const setup = Object.fromEntries((e8.setup || []).map(r => [r.variant, r]));
+  const pd = (v, m) => (e8.paired || []).find(r => r.variant === v && r.versus === m);
+  const sp = e8.summary?.strict_params || {};
+  const groups = [...new Set((e8.unseen || []).map(r => r.group))];
+  const un = (g, m) => (e8.unseen || []).find(r => r.group === g && r.model === m);
+  const seeds = e8.summary?.seeds || {};
+  const newB2 = un("new firms", "B2 GBDT-Raw+Lags"), oldB2 = un("seen in training", "B2 GBDT-Raw+Lags");
+  return `
+  ${section("4.6", "E8 · Kiểm tra giao thức đánh giá", "Cùng tập test, chạy lại cả 9 mô hình với hai sửa đổi: ngưỡng winsorize chỉ tính trên các năm train; khi chọn W, ρ, top_k chỉ dùng cửa sổ có nhãn đã biết trước cuối năm của tập (purging). Không sửa lần chạy chính.",
+    `<div class="table-wrap"><table class="t"><thead><tr><th>Mô hình</th>${vars.map(v => `<th class="num">${esc(VAR_VI[v] || v)}</th>`).join("")}</tr></thead><tbody>
+      ${SHOW.map(m => `<tr><td class="nowrap" title="${esc(MODEL_VI[m] || m)}"><b>${code(m)}</b></td>${vars.map(v => `<td class="num">${fmt.num(pr(v, m)?.["PR-AUC"])}</td>`).join("")}</tr>`).join("")}
+      <tr><td class="nowrap">M3 − Pooled</td>${vars.map(v => { const r = pd(v, "Pooled ESP-LR"); return `<td class="num small">${r ? `${fmt.signed(r.mean_diff)}<br>${ci(r.lo, r.hi)}` : "–"}</td>`; }).join("")}</tr>
+      <tr><td class="nowrap faint">W · cửa sổ train</td>${vars.map(v => `<td class="num faint small">W = ${setup[v]?.window ?? "–"} · ${fmt.int(setup[v]?.train_windows)}</td>`).join("")}</tr>
+    </tbody></table></div>`,
+    `Winsorize dùng năm tương lai gần như không ảnh hưởng (mọi mô hình đổi dưới 0,005, trừ M4 nằm trong dao động seed). Purging khi chọn tham số chỉ còn năm 2011 để kiểm định và chọn W = ${sp.window ?? "–"} thay vì 3; với lựa chọn này các mô hình mẫu trên test thấp hơn khoảng 0,03, nghĩa là con số chính của chúng có hưởng lợi một phần từ việc chọn W. Hướng kết luận giữ nguyên: khai phá theo ngành kém khai phá gộp (có ý nghĩa ở cả ba biến thể mới), M1 vẫn gần gấp đôi logistic, họ GBDT vẫn đứng đầu; riêng M3 − B1 không còn có ý nghĩa. Đối chứng cuối cho thấy bỏ dữ liệu train gần nhất chỉ làm mất thông tin, nên mô hình cuối không cần purging (nhãn train kết thúc năm 2012, trước năm test đầu tiên).`)}
+
+  <div class="grid g-2">
+    ${groups.length ? section("4.7", "E8b · Doanh nghiệp chưa từng gặp", `Test tách theo doanh nghiệp đã có cửa sổ train hay chưa (giao thức chính). DN mới: ${fmt.int(newB2?.firms)} doanh nghiệp, ${fmt.int(newB2?.failures)} ca phá sản, tỉ lệ ${fmt.pct(newB2?.base_rate)}.`,
+      `<div class="table-wrap"><table class="t"><thead><tr><th>Mô hình</th>${groups.map(g => `<th class="num">${g.startsWith("new") ? "DN mới" : "DN đã có lịch sử"}</th>`).join("")}</tr></thead><tbody>
+        ${SHOW.map(m => `<tr><td class="nowrap"><b>${code(m)}</b></td>${groups.map(g => { const r = un(g, m); return `<td class="num">${fmt.num(r?.["PR-AUC"])}<div class="faint small">${r ? ci(r.ap_lo, r.ap_hi) : ""}</div></td>`; }).join("")}</tr>`).join("")}
+      </tbody></table></div>`,
+      `Mọi mô hình yếu hơn trên doanh nghiệp mới (B2 ${fmt.num(newB2?.["PR-AUC"])} so với ${fmt.num(oldB2?.["PR-AUC"])}), nhưng B2 vẫn đứng đầu; trên doanh nghiệp mới, M1 thuần mẫu đứng thứ hai. Đây là giới hạn cần nói khi áp dụng cho công ty mới niêm yết.`) : ""}
+    ${Object.keys(seeds).length ? section("4.8", "E8c · Dao động theo seed của GBDT", "Các mô hình GBDT dùng early stopping trên 10% dữ liệu train lấy ngẫu nhiên, nên PR-AUC test đổi theo seed. 10 seed, giao thức chính. Mô hình mẫu là logistic/CAEP, không phụ thuộc seed.",
+      hbars({ rows: Object.entries(seeds).sort((a, b) => b[1].mean - a[1].mean).map(([m, r]) => ({ label: `${code(m)} · ${MODEL_VI[m] || m}`, value: r.mean, lo: r.min, hi: r.max, color: "var(--bar-neutral)",
+        sub: `${fmt.num(r.mean)} ± ${fmt.num(r.std)}`, tip: `${m}\ntrung bình ${fmt.num(r.mean)} · độ lệch chuẩn ${fmt.num(r.std)}\nthấp nhất ${fmt.num(r.min)} · cao nhất ${fmt.num(r.max)}` })),
+        fmt: v => fmt.num(v, 2), width: 600, labelW: 260, rowH: 34, min: 0 }),
+      `Thanh: trung bình; vạch: thấp nhất–cao nhất. B2 vẫn cao nhất về trung bình; con số ở bảng chính là seed 42. Chênh lệch giữa các GBDT dưới khoảng 0,02 nằm trong dao động này.`) : ""}
+  </div>`;
 }

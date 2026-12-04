@@ -15,12 +15,12 @@ export default async function model(el) {
         <div class="row wrap" style="gap:10px"><span class="eyebrow">Mô hình triển khai</span><span class="pill ok"><span class="dot"></span>Đang hoạt động</span></div>
         <div class="hero-title" style="font-size:36px">Gradient Boosting trên tỷ số tài chính</div>
         <div class="hero-sub">Học từ 12 tỷ số của 3 năm báo cáo gần nhất, mức thay đổi trong năm và mã ngành, để ước lượng xác suất doanh nghiệp nộp đơn phá sản trong ${cfg.horizon} năm tới.
-          Chuỗi tín hiệu ESP đi kèm mỗi điểm số để giải thích vì sao doanh nghiệp bị cảnh báo.</div>
+          Đi kèm mỗi điểm số là các chuỗi tín hiệu ESP mà doanh nghiệp khớp. Đây là tín hiệu liên quan để đối chiếu, không phải đầu vào của mô hình.</div>
       </div>
       <div class="panel" style="padding:20px 24px;min-width:260px">
         <div class="eyebrow">Vì sao chọn mô hình này</div>
-        <div style="font-size:15px;font-weight:600;margin:8px 0 6px">PR-AUC cao nhất trong ${m.n_models} mô hình đã đánh giá</div>
-        <div class="faint small">trên tập test 2014–2017; trên tập kiểm định đạt ${fmt.num(m.valid_pr_auc)}</div>
+        <div style="font-size:15px;font-weight:600;margin:8px 0 6px">Ngang mô hình tốt nhất trên tập kiểm định, đơn giản hơn</div>
+        <div class="faint small">kiểm định: ${fmt.num(m.valid_pr_auc)} so với ${fmt.num(m.valid_best_pr_auc)} của ${esc(m.valid_best_model.split(" ")[0])}; không cần khai phá mẫu khi chấm điểm</div>
       </div>
     </div>
   </section>

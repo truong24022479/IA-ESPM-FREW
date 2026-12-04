@@ -21,7 +21,7 @@ export default async function monitor(el) {
   </div>
   <div class="grid g-4" id="kpis"></div>
   <div class="panel flush">
-    <div class="panel-head"><div><h2 id="wl-title">Danh sách</h2><p class="hint">Bấm một dòng để xem hồ sơ, đường rủi ro và các tín hiệu giải thích. Vạch trên thanh là ngưỡng cảnh báo.</p></div></div>
+    <div class="panel-head"><div><h2 id="wl-title">Danh sách</h2><p class="hint">Bấm một dòng để xem hồ sơ, đường rủi ro và các tín hiệu liên quan. Vạch trên thanh là ngưỡng cảnh báo.</p></div></div>
     <div id="wl"><div class="empty"><span class="spinner"></span></div></div>
   </div></div>`;
 

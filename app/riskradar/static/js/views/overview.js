@@ -67,7 +67,7 @@ export default async function overview(el) {
 
   <div class="grid g-side">
     <div class="panel">
-      <div class="panel-head"><div><h2>Rủi ro cao nhất năm ${d.year}</h2><p class="hint">Bấm để xem hồ sơ và tín hiệu giải thích.</p></div></div>
+      <div class="panel-head"><div><h2>Rủi ro cao nhất năm ${d.year}</h2><p class="hint">Bấm để xem hồ sơ và tín hiệu liên quan.</p></div></div>
       ${d.top.map((r, i) => `<a class="list-firm" href="#/firm/${encodeURIComponent(r.firm_id)}">
         <span class="rank">${i + 1}</span>
         <div style="min-width:0"><div class="firm-id">${esc(r.firm_id)}</div><div class="faint small">${esc(r.industry)}${r.distressed_within_h ? ` · <span style="color:var(--risk)">đã phá sản sau đó</span>` : ""}</div></div>
