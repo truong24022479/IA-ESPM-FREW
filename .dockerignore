@@ -1,0 +1,11 @@
+.venv
+.git
+.github
+research/outputs
+research/data
+research/notebooks
+research/tests
+!research/tests/fixtures/us_sample.csv
+ci_outputs
+**/__pycache__
+*.log
