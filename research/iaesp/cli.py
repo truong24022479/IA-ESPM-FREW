@@ -1,0 +1,93 @@
+"""Command line:  iaesp data us | run [--dataset us] [--data CSV] | experiments | e7 | serve"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from .config import DATA_DIR, OUT_DIR, Config
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="iaesp", description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    d = sub.add_parser("data", help=f"download a public dataset and write {DATA_DIR}/<name>_firms.csv")
+    d.add_argument("name", help="dataset name, e.g. us")
+    d.add_argument("--dir", default=DATA_DIR)
+    d.add_argument("--refresh", action="store_true", help="download again")
+
+    r = sub.add_parser("run", help=f"run the full experiment and write {OUT_DIR}/")
+    r.add_argument("--dataset", default="us", help="public dataset whose settings to use (default: us)")
+    r.add_argument("--data", default=None, help=f"firm-year CSV; default {DATA_DIR}/<dataset>_firms.csv")
+    r.add_argument("--custom", action="store_true", help="--data is your own CSV: ignore dataset settings")
+    r.add_argument("--train-end", type=int, default=None, help="last observation year of the training split")
+    r.add_argument("--valid-end", type=int, default=None, help="last observation year of the validation split")
+    r.add_argument("--out", default=OUT_DIR)
+    r.add_argument("--quick", action="store_true", help="150 bootstrap draws instead of 500")
+    r.add_argument("--no-ablation", action="store_true")
+    r.add_argument("--no-selection", action="store_true", help="skip the W x rho grid, keep config defaults")
+    r.add_argument("--seed", type=int, default=42)
+
+    x = sub.add_parser("experiments", help="follow-up experiments on a finished run (writes <out>/experiments)")
+    x.add_argument("--out", default=OUT_DIR, help="directory written by `iaesp run`")
+
+    e7 = sub.add_parser("e7", help="miner correctness + scalability on a finished run (writes <out>/experiments)")
+    e7.add_argument("--out", default=OUT_DIR, help="directory written by `iaesp run`")
+    e7.add_argument("--parts", default="abcde", help="which of E7a-f to run: abcde (default), f, ...")
+    e7.add_argument("--spmf", default=None, help="path to spmf.jar, needed by E7f")
+    e7.add_argument("--java", default="java", help="Java 25+ executable for E7f")
+
+    s = sub.add_parser("serve", help="start the web app (FastAPI + SPA)")
+    s.add_argument("--out", default=OUT_DIR, help="directory written by `iaesp run`")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--reload", action="store_true")
+
+    a = ap.parse_args(argv)
+    if a.cmd == "data":
+        from .datasets import prepare
+
+        prepare(a.name, a.dir, refresh=a.refresh)
+    elif a.cmd == "experiments":
+        from .experiments import run as run_experiments
+
+        run_experiments(a.out)
+    elif a.cmd == "e7":
+        from .scalability import run as run_e7
+
+        run_e7(a.out, a.parts, a.spmf, a.java)
+    elif a.cmd == "run":
+        from . import datasets
+        from .pipeline import run
+
+        cfg = Config(out_dir=a.out, seed=a.seed)
+        if a.data:
+            cfg.data_path = a.data
+        else:
+            path = Path(DATA_DIR) / f"{a.dataset}_firms.csv"
+            cfg.data_path = str(path if path.exists() else datasets.prepare(a.dataset, DATA_DIR))
+        if not a.custom:
+            cfg.dataset = a.dataset
+            for k, v in datasets.config_overrides(a.dataset).items():
+                setattr(cfg, k, v)
+        if a.train_end is not None:
+            cfg.train_end = a.train_end
+        if a.valid_end is not None:
+            cfg.valid_end = a.valid_end
+        if a.quick:
+            cfg.n_boot = 150
+        run(cfg, ablation=not a.no_ablation, selection=not a.no_selection)
+    else:
+        import os
+
+        import uvicorn
+
+        os.environ["IAESP_OUT"] = a.out
+        uvicorn.run("riskradar.api:create_app", factory=True, host=a.host, port=a.port, reload=a.reload)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
