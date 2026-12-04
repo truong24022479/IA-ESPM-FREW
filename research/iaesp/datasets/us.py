@@ -12,8 +12,8 @@ Two problems in the published CSV, both fixed here and both verified on the data
 1. Number formatting.  Values are USD millions with three decimals, but in about 30% of
    the cells the decimal point was lost ("511.267" -> "511267").  Reading every value
    with a dot as-is and every value without a dot as /1000 makes four accounting
-   identities hold in 99.6-99.9% of rows (vs 41-96% on the raw numbers), see
-   `check_identities`.
+   identities hold in >= 99.996% of rows, at most 3 of 78,682 rows fail (vs 41-96% on
+   the raw numbers), see `check_identities`.
 2. Column order.  The X1..X18 order in the file is NOT the one in the paper's Table 2
    (under that table "receivables = net income + inventory" would hold in 99.9% of
    rows).  The mapping below is identified from the data:

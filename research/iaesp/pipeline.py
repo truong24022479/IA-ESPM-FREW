@@ -30,8 +30,10 @@ GRID_RHO = (1.5, 2.0, 3.0, 5.0)
 GRID_TOPK = (10, 20, 40, 80, 150, 300)
 REF_M4 = "M4 Hybrid (B4+IA-ESP)"
 REF_M3 = "M3 IA-ESP-LR"
-# the web app serves one model: the one with the highest test PR-AUC (B2; on validation B2 and M4
-# are tied, .182 vs .184). Matched ESPs are shown next to its score as the explanation.
+# the web app serves one model. On validation B2 and M4 are nearly tied (PR-AUC .182 vs .184);
+# B2 is served because it is simpler (no pattern mining needed to score).  This choice was
+# fixed after the test numbers had been seen, which the report says.  Matched ESPs are shown
+# next to its score as related signals; they are not inputs of B2.
 DEPLOYED = "B2 GBDT-Raw+Lags"
 SERVED_MODELS = (DEPLOYED,)
 

@@ -21,13 +21,19 @@ import pandas as pd
 from .config import RATIOS, Config
 
 
-def winsorize(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
+def winsorize(df: pd.DataFrame, cfg: Config, until: int | None = None) -> pd.DataFrame:
+    """Clip each ratio at its industry's [q, 1-q] quantiles.  With `until`, the quantiles
+    come from years <= until only (the training years), so no later year shapes them."""
     df = df.copy()
     q = cfg.winsor_q
     for r in cfg.ratios:
-        lo = df.groupby("industry")[r].transform(lambda s: s.quantile(q))
-        hi = df.groupby("industry")[r].transform(lambda s: s.quantile(1 - q))
-        df[r] = df[r].clip(lo, hi)
+        if until is None:
+            lo = df.groupby("industry")[r].transform(lambda s: s.quantile(q))
+            hi = df.groupby("industry")[r].transform(lambda s: s.quantile(1 - q))
+        else:
+            b = df[df["year"] <= until].groupby("industry")[r].quantile([q, 1 - q]).unstack()
+            lo, hi = df["industry"].map(b[q]), df["industry"].map(b[1 - q])
+        df[r] = df[r].clip(lo, hi, axis=0)
     return df
 
 

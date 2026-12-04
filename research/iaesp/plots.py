@@ -7,11 +7,13 @@ heatmaps use blue<->red around a neutral gray midpoint.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")
+if "ipykernel" not in sys.modules:  # headless for the CLI; keep inline figures in notebooks
+    matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -328,7 +330,7 @@ def partitions(df: pd.DataFrame, path: Path):
     d["label"] = np.where(
         d["seed"].isna(), d["partition"], d["partition"] + " #" + d["seed"].fillna(0).astype(int).astype(str)
     )
-    fig, ax = plt.subplots(figsize=(7, 3))
+    fig, ax = plt.subplots(figsize=(7, 1.2 + 0.28 * len(d)))
     colors = [
         SLOTS[0] if p == "real industries" else SLOTS[1] if p.startswith("none") else "#a8a8a8" for p in d["partition"]
     ]
