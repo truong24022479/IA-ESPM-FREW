@@ -10,7 +10,9 @@ hyper-parameters of the main run are reused; anything new is chosen on validatio
                                   (industry-specific vs shared/universal vs pooled)
   E3  random-partition test       split firms into random "industries" of the same sizes:
                                   is the loss due to industry information or to fragmentation?
+                                  (10 random partitions)
   E4  learning curve              per-industry vs pooled mining as training data grows
+                                  (10 firm subsamples per fraction, t-intervals of the gap)
   E5  hierarchical back-off       pooled ESPs + industry ESPs only for industries with
                                   >= tau training failures (tau, k chosen on validation)
   E6  robustness                  horizon h = 1 and an earlier train/valid/test split
@@ -40,6 +42,8 @@ from .sequences import Windows
 
 M3, GLR, HB = "M3 IA-ESP-LR", "Pooled ESP-LR", "HB-ESP-LR"
 BOOT = 500
+E3_SEEDS = tuple(range(1, 11))
+E4_SEEDS = tuple(range(10))
 
 
 def log(msg: str) -> None:
@@ -181,7 +185,7 @@ def replication_summary(rep: pd.DataFrame, top_k: int, rho: float) -> pd.DataFra
 
 
 # ---------------------------------------------------------------- E3 random partitions
-def random_partitions(S, cfg, ia_pr: float, pooled_pr: float, seeds=(1, 2, 3)) -> pd.DataFrame:
+def random_partitions(S, cfg, ia_pr: float, pooled_pr: float, seeds=E3_SEEDS) -> pd.DataFrame:
     tr, te = S["train"], S["test"]
     firms = pd.concat([tr.meta, S["valid"].meta, te.meta])[["firm_id", "industry"]].drop_duplicates("firm_id")
     sizes = firms["industry"].value_counts()
@@ -206,7 +210,7 @@ def random_partitions(S, cfg, ia_pr: float, pooled_pr: float, seeds=(1, 2, 3)) -
 
 
 # ---------------------------------------------------------------- E4 learning curve
-def learning_curve(S, cfg, fracs=(0.25, 0.5, 0.75), seeds=(0, 1, 2), full=None) -> pd.DataFrame:
+def learning_curve(S, cfg, fracs=(0.25, 0.5, 0.75), seeds=E4_SEEDS, full=None) -> pd.DataFrame:
     tr, te = S["train"], S["test"]
     firms = tr.meta["firm_id"].unique()
     recs = [] if full is None else [dict(frac=1.0, seed=0, **full)]
@@ -221,6 +225,55 @@ def learning_curve(S, cfg, fracs=(0.25, 0.5, 0.75), seeds=(0, 1, 2), full=None) 
             recs.append(dict(frac=f, seed=s, **out))
             log(f"    E4 frac={f} seed={s}: IA={out[M3]:.3f} pooled={out[GLR]:.3f}")
     return pd.DataFrame(recs)
+
+
+def _t_ci(x: np.ndarray) -> tuple[float | None, float | None]:
+    x = np.asarray(x, float)
+    if len(x) < 2:  # a single run (the full training set) has no interval; None keeps the JSON valid
+        return None, None
+    h = stats.t.ppf(0.975, len(x) - 1) * x.std(ddof=1) / np.sqrt(len(x))
+    return float(x.mean() - h), float(x.mean() + h)
+
+
+def e3_summary(e3: pd.DataFrame) -> dict:
+    r = e3.loc[e3["partition"].str.startswith("random"), "pr_auc"].to_numpy()
+    real = float(e3.loc[e3["partition"] == "real industries", "pr_auc"].iloc[0])
+    pooled = float(e3.loc[e3["partition"].str.startswith("none"), "pr_auc"].iloc[0])
+    lo, hi = _t_ci(r)
+    return dict(
+        n_seeds=len(r),
+        random_mean=float(r.mean()),
+        random_sd=float(r.std(ddof=1)),
+        random_min=float(r.min()),
+        random_max=float(r.max()),
+        random_mean_ci=(lo, hi),
+        real=real,
+        pooled=pooled,
+        real_minus_random=real - float(r.mean()),
+        share_random_ge_real=float((r >= real).mean()),
+        share_random_ge_pooled=float((r >= pooled).mean()),
+    )
+
+
+def e4_summary(e4: pd.DataFrame) -> list[dict]:
+    rows = []
+    for f, d in e4.groupby("frac"):
+        gap = (d[M3] - d[GLR]).to_numpy()
+        lo, hi = _t_ci(gap)
+        rows.append(
+            dict(
+                frac=float(f),
+                n=len(d),
+                train_failures=float(d["train_failures"].mean()),
+                ia_mean=float(d[M3].mean()),
+                pooled_mean=float(d[GLR].mean()),
+                gap_mean=float(gap.mean()),
+                gap_lo=lo,
+                gap_hi=hi,
+                share_ia_wins=float((gap > 0).mean()),
+            )
+        )
+    return rows
 
 
 # ---------------------------------------------------------------- E5 hierarchical back-off
@@ -365,6 +418,8 @@ def run(out_dir: str | Path = OUT_DIR) -> dict:
 
     summary = dict(
         e1_spearman=e1.attrs["spearman"],
+        e3=e3_summary(e3),
+        e4=e4_summary(e4),
         hb_params=hb_params,
         hb_valid_pr_auc=float(best["valid_pr_auc"]),
         runtime_min=(time.time() - T0) / 60,

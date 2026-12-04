@@ -1,4 +1,4 @@
-"""Command line:  iaesp data us | run [--dataset us] [--data CSV] | experiments | e7 | serve"""
+"""Command line:  iaesp data us | run | experiments | e7 | e8 | e9 | e10 | manifest | serve  (see --help)"""
 
 from __future__ import annotations
 
@@ -39,6 +39,21 @@ def main(argv: list[str] | None = None) -> int:
     e7.add_argument("--spmf", default=None, help="path to spmf.jar, needed by E7f")
     e7.add_argument("--java", default="java", help="Java 25+ executable for E7f")
 
+    e8 = sub.add_parser("e8", help="stricter protocol + new-firm check on a finished run (writes <out>/experiments)")
+    e8.add_argument("--out", default=OUT_DIR, help="directory written by `iaesp run`")
+    e8.add_argument("--fresh", action="store_true", help="redo the W x rho x top_k selection")
+    e8.add_argument("--parts", default="ac", help="a = protocol variants + new firms, c = GBDT seeds (default: ac)")
+
+    e9 = sub.add_parser("e9", help="2x2 design: symbolization x mining level (writes <out>/experiments)")
+    e9.add_argument("--out", default=OUT_DIR, help="directory written by `iaesp run`")
+
+    e10 = sub.add_parser("e10", help="permutation test, stability selection, hierarchical ESP-LR")
+    e10.add_argument("--out", default=OUT_DIR, help="directory written by `iaesp run`")
+    e10.add_argument("--parts", default="psh", help="p = permutation, s = stability, h = hierarchical")
+
+    mf = sub.add_parser("manifest", help="write <out>/manifest.json (versions, config, file hashes)")
+    mf.add_argument("--out", default=OUT_DIR, help="directory written by `iaesp run`")
+
     s = sub.add_parser("serve", help="start the web app (FastAPI + SPA)")
     s.add_argument("--out", default=OUT_DIR, help="directory written by `iaesp run`")
     s.add_argument("--host", default="127.0.0.1")
@@ -58,6 +73,22 @@ def main(argv: list[str] | None = None) -> int:
         from .scalability import run as run_e7
 
         run_e7(a.out, a.parts, a.spmf, a.java)
+    elif a.cmd == "e8":
+        from .protocol import run as run_e8
+
+        run_e8(a.out, a.fresh, a.parts)
+    elif a.cmd == "e9":
+        from .factorial import run as run_e9
+
+        run_e9(a.out)
+    elif a.cmd == "e10":
+        from .extended import run as run_e10
+
+        run_e10(a.out, a.parts)
+    elif a.cmd == "manifest":
+        from .manifest import write
+
+        print(write(a.out))
     elif a.cmd == "run":
         from . import datasets
         from .pipeline import run
