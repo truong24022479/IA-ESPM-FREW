@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "iaesp"
+version = "1.0.0"
+description = "Industry-Aware Emerging Sequential Pattern Mining for Financial Risk Early Warning"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "scipy>=1.13",
+    "scikit-learn>=1.5",
+    "matplotlib>=3.9",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+]
+keywords = ["sequential pattern mining", "emerging patterns", "financial distress", "early warning"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
+research = ["jupyter>=1.0", "nbformat>=5.9", "nbclient>=0.10", "ipykernel>=6.29"]
+
+[project.scripts]
+iaesp = "iaesp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["research", "app"]
+include = ["iaesp*", "riskradar*"]
+
+[tool.setuptools.package-data]
+riskradar = ["static/*.html", "static/css/*.css", "static/js/*.js", "static/js/views/*.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["research/tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["research", "app"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E731"]
+
+[tool.ruff.lint.per-file-ignores]
+"research/iaesp/report.py" = ["E501"]      # long Vietnamese prose strings
+"research/notebooks/*.ipynb" = ["E401", "E402", "E501", "E702", "F401", "I001"]  # compact notebook cells
