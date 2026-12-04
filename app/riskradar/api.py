@@ -246,6 +246,8 @@ def create_app(out_dir: str | None = None) -> FastAPI:
                 name=DEFAULT_MODEL,
                 test=_records(row)[0],
                 valid_pr_auc=float(v.loc[v["model"] == DEFAULT_MODEL, "PR-AUC"].iloc[0]),
+                valid_best_model=str(v.loc[v["PR-AUC"].idxmax(), "model"]),
+                valid_best_pr_auc=float(v["PR-AUC"].max()),
                 n_models=int(len(t)),
                 rank_test=int(t["PR-AUC"].rank(ascending=False).loc[t["model"] == DEFAULT_MODEL].iloc[0]),
                 lead=_records(lead[lead["model"] == DEFAULT_MODEL]),

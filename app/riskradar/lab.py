@@ -3,8 +3,8 @@
 The application pages (overview, alerts, firm, scoring) only show the deployed model.  The
 Lab pages expose the research behind it: the data and its symbolization, the miner and its
 efficiency (E7), the contrast statistics that turn frequent patterns into ESPs, the eight-model
-comparison with ablation, and the follow-up experiments E1-E6.  Everything is read from the
-files written by `iaesp run`, `iaesp experiments` and `iaesp e7`; nothing is recomputed on test.
+comparison with ablation, and the follow-up experiments E1-E10.  Everything is read from the
+files written by `iaesp run`, `iaesp experiments`, `iaesp e7` ... `iaesp e10`; nothing is recomputed on test.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def register(app: FastAPI, store, clean, records) -> None:
 
     def summary_json(name):
         p = xo / name
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        return clean(json.loads(p.read_text(encoding="utf-8"))) if p.exists() else None
 
     # ---------------------------------------------------------------- 1 data + symbols
     @lru_cache(maxsize=1)
@@ -260,9 +260,17 @@ def register(app: FastAPI, store, clean, records) -> None:
             lead=rec("lead_time.csv"),
             ablation=rec("ablation.csv"),
             deployed=store.bundle["deployed"],
+            e8=dict(
+                protocol=rec("experiments/e8_protocol.csv"),
+                setup=rec("experiments/e8_setup.csv"),
+                paired=rec("experiments/e8_paired.csv"),
+                unseen=rec("experiments/e8_unseen_firms.csv"),
+                summary=summary_json("e8_summary.json"),
+            ),
+            e10a=rec("experiments/e10a_permutation.csv"),
         )
 
-    # ---------------------------------------------------------------- 5 experiments E1-E6
+    # ---------------------------------------------------------------- 5 experiments E1-E6, E9, E10
     @app.get("/api/lab/experiments", tags=["lab"])
     def lab_experiments():
         e1 = rec("experiments/e1_per_industry.csv")
@@ -276,4 +284,16 @@ def register(app: FastAPI, store, clean, records) -> None:
             e5_test=rec("experiments/e5_hb_test.csv"),
             e5_paired=rec("experiments/e5_hb_paired.csv"),
             e6=rec("experiments/e6_robustness.csv"),
+            e9=rec("experiments/e9_factorial.csv"),
+            e9_paired=rec("experiments/e9_paired.csv"),
+            e10=dict(
+                summary=summary_json("e10_summary.json"),
+                stability=rec("experiments/e10b_stability_summary.csv"),
+                stability_by_industry=rec("experiments/e10b_stability_by_industry.csv"),
+                stable_test=rec("experiments/e10b_test.csv"),
+                stable_paired=rec("experiments/e10b_paired.csv"),
+                hier_selection=rec("experiments/e10c_selection.csv"),
+                hier_test=rec("experiments/e10c_test.csv"),
+                hier_paired=rec("experiments/e10c_paired.csv"),
+            ),
         )
