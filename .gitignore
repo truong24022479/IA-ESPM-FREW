@@ -24,3 +24,9 @@ research/data/
 
 # Archives
 *.zip
+
+# Local tools, caches and intermediate files for rebuilding the PDF report
+/.report-tools/
+
+# Publish the finished report PDF only; keep LaTeX sources and figures local
+/report/
