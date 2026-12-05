@@ -15,3 +15,7 @@ nbformat==5.11.1
 nbclient==0.11.0
 ipykernel==7.4.0
 pyarrow==26.0.1
+
+# Runtime compatibility override added after the original research run.
+# FastAPI telemetry uses the pre-1.46 logging API.
+opentelemetry-api==1.45.2

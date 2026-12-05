@@ -4,5 +4,7 @@ scipy>=1.13
 scikit-learn>=1.5
 matplotlib>=3.9
 fastapi>=0.110
+# FastAPI telemetry uses the pre-1.46 logging API.
+opentelemetry-api>=1.45.2,<1.46
 uvicorn[standard]>=0.29
 pyarrow>=15
