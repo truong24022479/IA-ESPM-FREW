@@ -1,0 +1,14 @@
+# Only what the web app needs, pinned to the versions that produced research/outputs (Python 3.13).
+# The saved model_bundle.pkl must be loaded with this scikit-learn/pandas. Used by CHAY_WEB.bat / chay_web.sh.
+numpy==2.5.5
+pandas==3.1.2
+scipy==1.18.1
+scikit-learn==1.9.1
+matplotlib==3.11.2
+fastapi==0.165.0
+uvicorn==0.55.0
+pydantic==2.14.4
+pyarrow==26.0.1
+
+# FastAPI telemetry uses the pre-1.46 logging API.
+opentelemetry-api==1.45.2
