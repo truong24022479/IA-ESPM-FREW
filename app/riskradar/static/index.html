@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IA-ESP Risk Radar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script>
+    // theme before first paint: stored choice, else light
+    document.documentElement.dataset.theme =
+      new URLSearchParams(location.search).get("theme") || localStorage.getItem("theme") || "light";
+  </script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#/overview">
+      <div class="brand-mark"></div>
+      <div><div class="brand-name">Risk Radar</div><div class="brand-sub">Cảnh báo sớm phá sản</div></div>
+    </a>
+    <nav class="nav" id="nav">
+      <div class="part"><span>Ứng dụng</span>Risk Radar</div>
+      <div class="nav-group">
+        <div class="nav-label">Giám sát</div>
+        <a href="#/overview" data-route="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 13a9 9 0 0 1 18 0"/><path d="M12 13l4.5-4.5"/><circle cx="12" cy="13" r="1.6" fill="currentColor"/><path d="M5 19h14"/></svg>
+          Tổng quan</a>
+        <a href="#/monitor" data-route="monitor">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><circle cx="12" cy="16.8" r=".6" fill="currentColor"/></svg>
+          Danh sách cảnh báo</a>
+      </div>
+      <div class="nav-group" style="margin-top:14px">
+        <div class="nav-label">Phân tích</div>
+        <a href="#/score" data-route="score">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h5M8 16h3"/><path d="M15 15l1.5 1.5L19 14"/></svg>
+          Chấm điểm DN mới</a>
+        <a href="#/patterns" data-route="patterns">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="2.4"/><circle cx="12" cy="6" r="2.4"/><circle cx="19" cy="12" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M6.8 10.4l3.4-2.8M13.8 7.6l3.4 2.8M17.2 13.6l-3.4 2.8"/></svg>
+          Thư viện tín hiệu</a>
+      </div>
+      <div class="nav-group" style="margin-top:14px">
+        <div class="nav-label">Hệ thống</div>
+        <a href="#/model" data-route="model">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+          Mô hình</a>
+      </div>
+      <div class="part lab"><span>Nghiên cứu</span>Hành trình khai phá</div>
+      <div class="nav-group lab-group">
+        <a href="#/lab/data" data-route="lab/data"><b class="n">1</b>Dữ liệu & ký hiệu hóa</a>
+        <a href="#/lab/mining" data-route="lab/mining"><b class="n">2</b>Thuật toán & hiệu năng</a>
+        <a href="#/lab/contrast" data-route="lab/contrast"><b class="n">3</b>Tương phản & ESP</a>
+        <a href="#/lab/models" data-route="lab/models"><b class="n">4</b>Mô hình & ablation</a>
+        <a href="#/lab/experiments" data-route="lab/experiments"><b class="n">5</b>Phân tích sâu E1–E6, E9, E10</a>
+      </div>
+    </nav>
+    <div class="sidebar-foot">
+      <div><b>Dữ liệu</b><br><span id="dataset-tag">DN niêm yết Mỹ, 1999–2018</span></div>
+      <a href="/docs" target="_blank">REST API · OpenAPI ↗</a>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div><h1 id="page-title">Risk Radar</h1><div class="sub" id="page-sub"></div></div>
+      <div class="spacer"></div>
+      <label class="search" title="Nhập mã doanh nghiệp rồi Enter">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="firm-search" placeholder="Tìm doanh nghiệp, vd. C_535" autocomplete="off" list="firm-suggest">
+        <kbd>/</kbd>
+      </label>
+      <datalist id="firm-suggest"></datalist>
+      <a class="model-pill" href="#/model" id="model-pill"><span class="chipico">AI</span><span>Mô hình <b>GBDT</b></span></a>
+      <button class="icon-btn" id="theme-btn" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
+      </button>
+    </header>
+    <section class="content" id="view"><div class="empty"><span class="spinner"></span></div></section>
+    <footer class="site-foot">
+      <div><b>IA-ESP · Risk Radar</b><br>Bài tập lớn Khai phá dữ liệu · Dữ liệu: Lombardo et al. (2022), CC BY 4.0 · DN niêm yết Mỹ 1999–2018</div>
+      <nav class="links" aria-label="Liên kết nhanh">
+        <a href="#/overview">Tổng quan</a><a href="#/lab/data">Hành trình khai phá</a><a href="/docs" target="_blank">REST API ↗</a>
+      </nav>
+    </footer>
+  </main>
+</div>
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+<script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
